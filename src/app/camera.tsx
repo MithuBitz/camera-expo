@@ -1,14 +1,32 @@
 import React, { useRef, useState } from "react";
-import { Button, StyleSheet } from "react-native";
+import { Alert, Button, Linking, StyleSheet } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import {
   type BarcodeScanningResult,
+  type BarcodeType,
   CameraView,
   useCameraPermissions,
   useMicrophonePermissions,
 } from "expo-camera";
+
+const BARCODE_TYPES: BarcodeType[] = [
+  "qr",
+  "aztec",
+  "datamatrix",
+  "pdf417",
+  "ean13",
+  "ean8",
+  "upc_a",
+  "upc_e",
+  "code39",
+  "code93",
+  "code128",
+  "codabar",
+  "itf14",
+];
 
 const Camera = () => {
   const [permission, requestPermission] = useCameraPermissions();
@@ -18,6 +36,9 @@ const Camera = () => {
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [videoUri, setVideoUri] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  const [result, setResult] = useState<BarcodeScanningResult | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const insets = useSafeAreaInsets();
 
   if (!permission) {
     return <ThemedText>Loading Permission...</ThemedText>;
@@ -54,9 +75,15 @@ const Camera = () => {
     cameraRef.current?.stopRecording();
   };
 
-  const onBarCodeScanned = (scan: BarcodeScanningResult) => {
-    
-  }
+  const startScan = () => {
+    setResult(null);
+    setScanning(true);
+  };
+
+  const onScan = (scan: BarcodeScanningResult) => {
+    setScanning(false);
+    setResult(scan);
+  };
 
   return (
     <ThemedView style={{ flex: 1 }}>
@@ -64,18 +91,55 @@ const Camera = () => {
         ref={cameraRef}
         style={{ flex: 1 }}
         facing="back"
-        mode="video"
+        // mode="video"
+        barcodeScannerSettings={{ barcodeTypes: BARCODE_TYPES }}
+        // undefined turns scanning off until Scan is pressed
+        onBarcodeScanned={scanning ? onScan : undefined}
         onCameraReady={() => setReady(true)}
         onMountError={({ message }) => console.warn(message)}
       />
 
-      <Button
+      {/* <Button
         title={recording ? "stop" : "record"}
         disabled={!ready}
         onPress={recording ? stopRecording : startRecording}
-      />
+      /> */}
 
       {videoUri && <ThemedText selectable>{videoUri}</ThemedText>}
+
+      {/* Overlay at the top: the native tab bar covers the bottom of the screen */}
+      <ThemedView style={[styles.overlay, { top: insets.top + 8 }]}>
+        {result ? (
+          <>
+            <ThemedText selectable>
+              {result.type}: {result.data}
+            </ThemedText>
+            {/^https?:\/\//i.test(result.data) && (
+              <Button
+                title="Open link"
+                onPress={() =>
+                  Linking.openURL(result.data).catch(() =>
+                    Alert.alert("Can't open this link"),
+                  )
+                }
+              />
+            )}
+            <Button title="Scan again" onPress={startScan} />
+          </>
+        ) : (
+          <Button
+            title={
+              !ready
+                ? "Starting camera..."
+                : scanning
+                  ? "Scanning... tap to stop"
+                  : "Scan"
+            }
+            disabled={!ready}
+            onPress={scanning ? () => setScanning(false) : startScan}
+          />
+        )}
+      </ThemedView>
 
       {/* <Button title="Take Photo" onPress={takePhoto} disabled={!ready} />
       {photoUri && (
@@ -85,13 +149,19 @@ const Camera = () => {
           contentFit="cover"
         />
       )} */}
-      <ThemedText style={{ padding: 12 }}>
-        {ready ? "Camera ready" : "Starting Camera.."}
-      </ThemedText>
     </ThemedView>
   );
 };
 
 export default Camera;
 
-const styles = StyleSheet.create({});
+const styles = StyleSheet.create({
+  overlay: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    padding: 12,
+    gap: 8,
+    borderRadius: 12,
+  },
+});
