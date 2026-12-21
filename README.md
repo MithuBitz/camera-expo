@@ -1,56 +1,85 @@
-# Welcome to your Expo app 👋
+# Camera-expo
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A learning project that explores the [`expo-camera`](https://docs.expo.dev/versions/v55.0.0/sdk/camera/) API in an Expo Router app. Each feature is built as a small, self-contained demo on its own git branch.
 
-## Get started
+Built with Expo SDK 55, React Native 0.83, React 19, Expo Router (native tabs), and TypeScript.
 
-1. Install dependencies
+## Branches
 
-   ```bash
-   npm install
-   ```
+The branches are stacked: each one starts from the previous one. Each branch **replaces** the Camera screen ([src/app/camera.tsx](src/app/camera.tsx)) with a new demo, so check out a branch to see that feature.
 
-2. Start the app
+| Branch | Feature | What the Camera tab does |
+| --- | --- | --- |
+| [`main`](https://github.com/MithuBitz/camera-expo/tree/main) | Photo, video, barcode | Scans barcodes and QR codes (QR, EAN, UPC, Code 128 and more), shows the result, and offers an **Open link** button for URLs. The photo and video code from earlier commits is still in the file but commented out. |
+| [`flash-torch`](https://github.com/MithuBitz/camera-expo/tree/flash-torch) | Flash and torch | Switches the flash between off, on and auto, turns the torch on and off, and takes a photo so you can see the flash fire. |
+| [`zoom-flip`](https://github.com/MithuBitz/camera-expo/tree/zoom-flip) | Zoom and flip | Switches between the front and back cameras (the front preview is mirrored) and zooms in or out in 10% steps. |
+| [`save-to-gal`](https://github.com/MithuBitz/camera-expo/tree/save-to-gal) | Save to gallery | Takes a photo, shows a preview, and saves it to the device gallery with `expo-media-library`. Handles denied permissions by linking to Settings. |
 
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+History on `main`, oldest first: take picture → record video → barcode scanning.
 
 ```bash
-npm run reset-project
+git checkout <branch-name>
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Project structure
 
-### Other setup steps
+```
+src/
+  app/                 # Expo Router routes (each file is a screen)
+    _layout.tsx        # root layout, renders the tab navigator
+    index.tsx          # Home tab
+    explore.tsx        # Explore tab
+    camera.tsx         # Camera tab (the demo for the current branch)
+  components/          # app-tabs (native tabs), themed-text, themed-view
+  hooks/               # use-camera, use-color-scheme, use-theme
+  constants/           # theme colors and fonts
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Camera and microphone permissions are set up through the `expo-camera` config plugin in [app.json](app.json).
+
+## Getting started
+
+This project uses [Bun](https://bun.sh) (`bun.lock`).
+
+1. Install dependencies:
+
+   ```bash
+   bun install
+   ```
+
+2. Start the dev server:
+
+   ```bash
+   bunx expo start
+   ```
+
+3. Open the app on a physical device. Simulators and emulators have no real camera, so most features will not work there.
+
+The project includes `expo-dev-client`, so use a [development build](https://docs.expo.dev/develop/development-builds/introduction/):
+
+```bash
+bunx expo run:android        # or: bunx expo run:ios
+# or build in the cloud with EAS
+bunx eas-cli build --profile development
+```
+
+EAS build profiles (`development`, `preview`, `production`) are defined in [eas.json](eas.json).
+
+## Scripts
+
+```bash
+bunx expo lint        # lint
+bunx tsc --noEmit     # type-check
+bunx expo-doctor      # check dependencies and config
+```
+
+## Notes
+
+- On `zoom-flip`, the screen only shows the camera if camera permission was already granted. Grant it on another branch first, or in the device settings.
+- Photos are saved to the app cache until you save them to the gallery on `save-to-gal`.
 
 ## Learn more
 
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- [Expo Camera docs (SDK 55)](https://docs.expo.dev/versions/v55.0.0/sdk/camera/)
+- [Expo Media Library docs (SDK 55)](https://docs.expo.dev/versions/v55.0.0/sdk/media-library/)
+- [Expo Router](https://docs.expo.dev/router/introduction/)
