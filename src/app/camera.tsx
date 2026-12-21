@@ -1,167 +1,173 @@
-import React, { useRef, useState } from "react";
-import { Alert, Button, Linking, StyleSheet } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-import { ThemedText } from "@/components/themed-text";
-import { ThemedView } from "@/components/themed-view";
+import { CameraView, useCameraPermissions } from "expo-camera";
+import { Image } from "expo-image";
+import * as MediaLibrary from "expo-media-library";
+import { useRef, useState } from "react";
 import {
-  type BarcodeScanningResult,
-  type BarcodeType,
-  CameraView,
-  useCameraPermissions,
-  useMicrophonePermissions,
-} from "expo-camera";
+  ActivityIndicator,
+  Alert,
+  Button,
+  Linking,
+  Text,
+  View,
+} from "react-native";
 
-const BARCODE_TYPES: BarcodeType[] = [
-  "qr",
-  "aztec",
-  "datamatrix",
-  "pdf417",
-  "ean13",
-  "ean8",
-  "upc_a",
-  "upc_e",
-  "code39",
-  "code93",
-  "code128",
-  "codabar",
-  "itf14",
-];
+async function saveToGallery(uri: string) {
+  // `true` = request write access (needed to save on iOS)
+  const { granted, canAskAgain } =
+    await MediaLibrary.requestPermissionsAsync(true);
 
-const Camera = () => {
-  const [permission, requestPermission] = useCameraPermissions();
-  const [micPermission, requestMicPermission] = useMicrophonePermissions();
-  const [ready, setReady] = useState(false);
-  const cameraRef = useRef<CameraView>(null);
-  const [photoUri, setPhotoUri] = useState<string | null>(null);
-  const [videoUri, setVideoUri] = useState<string | null>(null);
-  const [recording, setRecording] = useState(false);
-  const [result, setResult] = useState<BarcodeScanningResult | null>(null);
-  const [scanning, setScanning] = useState(false);
-  const insets = useSafeAreaInsets();
-
-  if (!permission) {
-    return <ThemedText>Loading Permission...</ThemedText>;
+  if (!granted) {
+    if (!canAskAgain) {
+      Alert.alert(
+        "Photo library access denied",
+        "Enable photo library access in Settings to save photos.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Open Settings", onPress: () => Linking.openSettings() },
+        ],
+      );
+    }
+    throw new Error("Photo library permission denied");
   }
 
-  if (!permission.granted) {
+  const asset = await MediaLibrary.saveToLibraryAsync(uri);
+  return asset;
+}
+
+export default function PhotoSaveScreen() {
+  const cameraRef = useRef<CameraView>(null);
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+
+  const [ready, setReady] = useState(false);
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  // --- Camera permission loading ---
+  if (!cameraPermission) {
     return (
-      <ThemedView style={{ flex: 1, justifyContent: "center", padding: 24 }}>
-        <ThemedText style={{ marginBottom: 16 }}>
-          We need camera access to take photos.
-        </ThemedText>
-        <Button title="Grant camera access" onPress={requestPermission} />
-      </ThemedView>
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+        <ActivityIndicator />
+        <Text>Checking camera permission…</Text>
+      </View>
+    );
+  }
+
+  // --- Camera permission not granted ---
+  if (!cameraPermission.granted) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", padding: 24, gap: 12 }}>
+        <Text style={{ fontSize: 18, fontWeight: "600" }}>Camera access</Text>
+        <Text>We need camera access to take a photo.</Text>
+        {!cameraPermission.canAskAgain ? (
+          <Button
+            title="Open Settings"
+            onPress={() => Linking.openSettings()}
+          />
+        ) : (
+          <Button
+            title="Grant camera access"
+            onPress={requestCameraPermission}
+          />
+        )}
+      </View>
     );
   }
 
   const takePhoto = async () => {
-    const photo = await cameraRef.current?.takePictureAsync({ quality: 1 });
-    if (photo?.uri) setPhotoUri(photo.uri);
-  };
-
-  const startRecording = async () => {
-    if (!micPermission?.granted) {
-      const result = await requestMicPermission();
-      if (!result?.granted) return;
+    if (!cameraRef.current || !ready) {
+      Alert.alert(
+        "Camera not ready",
+        "Wait for the preview before taking a photo.",
+      );
+      return;
     }
-    setRecording(true);
-    const video = await cameraRef.current?.recordAsync({ maxDuration: 15 });
-    setVideoUri(video?.uri ?? null);
-    setRecording(false);
+
+    try {
+      setStatus(null);
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.85 });
+
+      if (photo?.uri) {
+        setPhotoUri(photo.uri);
+        setStatus("Photo captured (stored in app cache).");
+      }
+    } catch (error) {
+      Alert.alert(
+        "Photo failed",
+        error instanceof Error ? error.message : "Unknown error",
+      );
+    }
   };
 
-  const stopRecording = () => {
-    cameraRef.current?.stopRecording();
-  };
+  const handleSaveToGallery = async () => {
+    if (!photoUri) return;
 
-  const startScan = () => {
-    setResult(null);
-    setScanning(true);
-  };
+    setSaving(true);
+    setStatus("Saving to gallery…");
 
-  const onScan = (scan: BarcodeScanningResult) => {
-    setScanning(false);
-    setResult(scan);
+    try {
+      await saveToGallery(photoUri);
+      setStatus("Photo saved to your gallery.");
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message !== "Photo library permission denied"
+      ) {
+        Alert.alert("Save failed", error.message);
+      }
+      setStatus("Could not save to gallery.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <ThemedView style={{ flex: 1 }}>
-      <CameraView
-        ref={cameraRef}
-        style={{ flex: 1 }}
-        facing="back"
-        // mode="video"
-        barcodeScannerSettings={{ barcodeTypes: BARCODE_TYPES }}
-        // undefined turns scanning off until Scan is pressed
-        onBarcodeScanned={scanning ? onScan : undefined}
-        onCameraReady={() => setReady(true)}
-        onMountError={({ message }) => console.warn(message)}
-      />
+    <View style={{ flex: 1 }}>
+      {/* Live preview — only while no photo is selected */}
+      {!photoUri && (
+        <CameraView
+          ref={cameraRef}
+          style={{ flex: 1 }}
+          facing="back"
+          mode="picture"
+          onCameraReady={() => setReady(true)}
+          onMountError={({ message }) => setStatus(message)}
+        />
+      )}
 
-      {/* <Button
-        title={recording ? "stop" : "record"}
-        disabled={!ready}
-        onPress={recording ? stopRecording : startRecording}
-      /> */}
-
-      {videoUri && <ThemedText selectable>{videoUri}</ThemedText>}
-
-      {/* Overlay at the top: the native tab bar covers the bottom of the screen */}
-      <ThemedView style={[styles.overlay, { top: insets.top + 8 }]}>
-        {result ? (
-          <>
-            <ThemedText selectable>
-              {result.type}: {result.data}
-            </ThemedText>
-            {/^https?:\/\//i.test(result.data) && (
-              <Button
-                title="Open link"
-                onPress={() =>
-                  Linking.openURL(result.data).catch(() =>
-                    Alert.alert("Can't open this link"),
-                  )
-                }
-              />
-            )}
-            <Button title="Scan again" onPress={startScan} />
-          </>
-        ) : (
-          <Button
-            title={
-              !ready
-                ? "Starting camera..."
-                : scanning
-                  ? "Scanning... tap to stop"
-                  : "Scan"
-            }
-            disabled={!ready}
-            onPress={scanning ? () => setScanning(false) : startScan}
-          />
-        )}
-      </ThemedView>
-
-      {/* <Button title="Take Photo" onPress={takePhoto} disabled={!ready} />
+      {/* Captured photo preview */}
       {photoUri && (
         <Image
           source={{ uri: photoUri }}
-          style={{ height: 200 }}
+          style={{ flex: 1 }}
           contentFit="cover"
         />
-      )} */}
-    </ThemedView>
+      )}
+
+      {/* Controls */}
+      <View style={{ padding: 16, gap: 8 }}>
+        {!photoUri ? (
+          <Button title="Take photo" onPress={takePhoto} disabled={!ready} />
+        ) : (
+          <>
+            <Button
+              title={saving ? "Saving…" : "Save to gallery"}
+              onPress={handleSaveToGallery}
+              disabled={saving}
+            />
+            <Button
+              title="Retake"
+              onPress={() => {
+                setPhotoUri(null);
+                setStatus(null);
+                setReady(false);
+              }}
+            />
+          </>
+        )}
+
+        {status && <Text>{status}</Text>}
+      </View>
+    </View>
   );
-};
-
-export default Camera;
-
-const styles = StyleSheet.create({
-  overlay: {
-    position: "absolute",
-    left: 12,
-    right: 12,
-    padding: 12,
-    gap: 8,
-    borderRadius: 12,
-  },
-});
+}
